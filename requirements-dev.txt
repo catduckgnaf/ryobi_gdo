@@ -1,7 +1,7 @@
 -r requirements-test.txt
 black==26.10.1
 flake8~=7.5
-packaging==26.3
+packaging==26.4
 pre-commit~=4.7
 PyGithub~=2.10
 pyupgrade~=3.22
