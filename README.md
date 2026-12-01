@@ -66,7 +66,7 @@ The `http://` is required. Without it this integration uses HTTPS and rejects th
 | `sensor` | **Wi-Fi Signal** | Signal strength (dBm) |
 | `binary_sensor` | **Motion** | Built-in motion sensor detection |
 | `binary_sensor` | **Safety Sensor** | Laser/safety beam obstruction status |
-| `binary_sensor` | **Door Fault** | Door fault reported by the opener (door state 4) |
+| `binary_sensor` | **Door Fault** | Turns on when the opener reports a fault and clears on confirmed closure, integration reload, or Home Assistant restart |
 | `binary_sensor` | **Vacation Mode** | Vacation lockout switch state |
 | `binary_sensor` | **Park Assist Laser** | Laser module status |
 | `binary_sensor` | **Bluetooth Speaker** | Bluetooth speaker connection |

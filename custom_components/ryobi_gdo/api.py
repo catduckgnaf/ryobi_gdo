@@ -85,6 +85,7 @@ class RyobiApiClient:
         self.battery_level: int | None = None
         self.api_key: str | None = None
         self._data: dict[str, Any] = {
+            "door_fault": False,
             "server_type": "Local Server" if self.is_local else "Ryobi Cloud",
             "is_local": self.is_local,
             "server_host": self.host,
@@ -254,10 +255,11 @@ class RyobiApiClient:
         return devices
 
     def _update_door_state(self, value: Any) -> None:
-        """Update the cover state and report a fault only for an explicit code."""
+        """Update the cover state and keep a reported fault until closed."""
         state = self.DOOR_STATE.get(str(value))
         self._data["door_state"] = state or "fault"
-        self._data["door_fault"] = None if state is None else state == "fault"
+        if state in ("fault", STATE_CLOSED):
+            self._data["door_fault"] = state == "fault"
 
     def _parse_garage_door(self, dtm: dict[str, Any]) -> None:
         """Parse core garage door state values."""
