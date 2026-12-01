@@ -32,6 +32,11 @@ STATE_CLOSING = "closing"
 STATE_OPEN = "open"
 STATE_OPENING = "opening"
 
+POSITION_FIELDS = {
+    "doorPosition": ("door_position", 0),
+    "maxDoorPosition": ("max_door_position", 1),
+}
+
 LOGGER = logging.getLogger(__name__)
 
 METHOD = "method"
@@ -261,6 +266,19 @@ class RyobiApiClient:
         if state in ("fault", STATE_CLOSED):
             self._data["door_fault"] = state == "fault"
 
+    def _update_door_position(self, attribute: str, value: Any) -> None:
+        """Store a valid raw position or mark the reading unknown."""
+        key, minimum = POSITION_FIELDS[attribute]
+        try:
+            position = (
+                int(value) if type(value) is int or isinstance(value, str) else None
+            )
+        except ValueError:
+            position = None
+        self._data[key] = (
+            position if position is not None and minimum <= position < 0xFE else None
+        )
+
     def _parse_garage_door(self, dtm: dict[str, Any]) -> None:
         """Parse core garage door state values."""
         if "garageDoor" not in self._modules:
@@ -275,6 +293,9 @@ class RyobiApiClient:
             self._data["vacationMode"] = gdo_at["vacationMode"].get("value")
         if "motionSensor" in gdo_at:
             self._data["motion"] = gdo_at["motionSensor"].get("value")
+        for attribute in POSITION_FIELDS:
+            if attribute in gdo_at:
+                self._update_door_position(attribute, gdo_at[attribute].get("value"))
 
     def _parse_accessories(self, dtm: dict[str, Any]) -> None:
         """Parse accessory plug-in module values."""
@@ -577,6 +598,8 @@ class RyobiApiClient:
                 self._data["vacationMode"] = value_dict["value"]
             elif module_name == "sensorFlag" and "value" in value_dict:
                 self._data["safety"] = value_dict["value"]
+            elif module_name in POSITION_FIELDS and "value" in value_dict:
+                self._update_door_position(module_name, value_dict["value"])
             self._data["door_attributes"] = dict(value_dict)
         elif "garageLight" in key:
             if module_name == "lightState" and "value" in value_dict:

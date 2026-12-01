@@ -64,6 +64,9 @@ The `http://` is required. Without it this integration uses HTTPS and rejects th
 | `light` | **Light** | Overhead garage light on/off |
 | `sensor` | **Battery** | Battery charge percentage (if backup charger installed) |
 | `sensor` | **Wi-Fi Signal** | Signal strength (dBm) |
+| `sensor` | **Max Door Position** | Raw upper travel limit, disabled by default |
+| `sensor` | **Current Position** | Raw position reported by the opener |
+| `sensor` | **Percent Open** | Current position as a percentage of the reported upper limit |
 | `binary_sensor` | **Motion** | Built-in motion sensor detection |
 | `binary_sensor` | **Safety Sensor** | Laser/safety beam obstruction status |
 | `binary_sensor` | **Door Fault** | Turns on when the opener reports a fault and clears on confirmed closure, integration reload, or Home Assistant restart |

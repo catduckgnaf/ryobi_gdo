@@ -38,6 +38,25 @@ class RyobiSensorEntityDescription(SensorEntityDescription):
 # pylint: disable=unexpected-keyword-arg
 SENSOR_TYPES: tuple[RyobiSensorEntityDescription, ...] = (
     RyobiSensorEntityDescription(
+        name="Max Door Position",
+        key="max_door_position",
+        entity_registry_enabled_default=False,
+        required_module="garageDoor",
+    ),
+    RyobiSensorEntityDescription(
+        name="Current Position",
+        key="door_position",
+        state_class=SensorStateClass.MEASUREMENT,
+        required_module="garageDoor",
+    ),
+    RyobiSensorEntityDescription(
+        name="Percent Open",
+        key="door_percent_open",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        required_module="garageDoor",
+    ),
+    RyobiSensorEntityDescription(
         name="Battery Level",
         key="battery_level",
         native_unit_of_measurement=PERCENTAGE,
@@ -142,6 +161,13 @@ class RyobiSensor(CoordinatorEntity[RyobiDataUpdateCoordinator], SensorEntity):
     @property
     def native_value(self) -> Any:
         """Return the state of the sensor."""
+        if self.entity_description.key == "door_percent_open":
+            position = self.coordinator.data.get("door_position")
+            maximum = self.coordinator.data.get("max_door_position")
+            if position is None or not maximum:
+                return None
+            return min(100, round(100 * position / maximum))
+
         val = self.coordinator.data.get(self.entity_description.key)
         if val is None and self.coordinator.client and self.coordinator.client.data:
             val = self.coordinator.client.data.get(self.entity_description.key)

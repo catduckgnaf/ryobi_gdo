@@ -28,7 +28,7 @@ async def test_setup_and_unload(hass, mock_device, mock_api_key, mock_ws):
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert len(hass.states.async_entity_ids(SENSOR_DOMAIN)) == 3
+    assert len(hass.states.async_entity_ids(SENSOR_DOMAIN)) == 5
     assert len(hass.states.async_entity_ids(COVER_DOMAIN)) == 1
     assert len(hass.states.async_entity_ids(SWITCH_DOMAIN)) == 5
     assert len(hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN)) == 8
@@ -38,7 +38,7 @@ async def test_setup_and_unload(hass, mock_device, mock_api_key, mock_ws):
     assert await hass.config_entries.async_unload(entries[0].entry_id)
     await hass.async_block_till_done()
 
-    assert len(hass.states.async_entity_ids(SENSOR_DOMAIN)) == 3
+    assert len(hass.states.async_entity_ids(SENSOR_DOMAIN)) == 5
     assert len(hass.states.async_entity_ids(COVER_DOMAIN)) == 1
     assert len(hass.states.async_entity_ids(SWITCH_DOMAIN)) == 5
     assert len(hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN)) == 8
