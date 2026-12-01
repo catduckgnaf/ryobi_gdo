@@ -83,10 +83,15 @@ async def test_sensors(hass, mock_device, mock_api_key, mock_ws):
     assert max_entity.disabled_by == er.RegistryEntryDisabler.INTEGRATION
 
     for reading, expected in (
-        ({"doorPosition": 41, "maxDoorPosition": "81"}, ("41", "51")),
+        (
+            {"doorState": 3, "doorPosition": 41, "maxDoorPosition": "81"},
+            ("41", "51"),
+        ),
         ({"doorPosition": 82}, ("82", "100")),
         ({"maxDoorPosition": 0}, ("82", "unknown")),
         ({"doorPosition": 254, "maxDoorPosition": 81}, ("unknown", "unknown")),
+        # A confirmed closed door reads 0% even if the raw position is 1.
+        ({"doorState": 0, "doorPosition": 1}, ("1", "0")),
     ):
         await client.parse_message(
             {

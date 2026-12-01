@@ -66,10 +66,10 @@ The `http://` is required. Without it this integration uses HTTPS and rejects th
 | `sensor` | **Wi-Fi Signal** | Signal strength (dBm) |
 | `sensor` | **Max Door Position** | Raw upper travel limit, disabled by default |
 | `sensor` | **Current Position** | Raw position reported by the opener |
-| `sensor` | **Percent Open** | Current position as a percentage of the reported upper limit |
+| `sensor` | **Percent Open** | Current position as a percentage of the reported upper limit, capped at 100%; reads 0% when the opener reports the door closed |
 | `binary_sensor` | **Motion** | Built-in motion sensor detection |
 | `binary_sensor` | **Safety Sensor** | Laser/safety beam obstruction status |
-| `binary_sensor` | **Door Fault** | Turns on when the opener reports a fault and clears on confirmed closure, integration reload, or Home Assistant restart |
+| `binary_sensor` | **Door Fault** | Turns on when the opener reports a fault (or an unrecognized door state) and clears on confirmed closure, integration reload, or Home Assistant restart |
 | `binary_sensor` | **Vacation Mode** | Vacation lockout switch state |
 | `binary_sensor` | **Park Assist Laser** | Laser module status |
 | `binary_sensor` | **Bluetooth Speaker** | Bluetooth speaker connection |

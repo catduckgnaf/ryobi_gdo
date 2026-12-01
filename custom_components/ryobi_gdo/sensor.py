@@ -20,6 +20,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import RyobiConfigEntry
+from .api import STATE_CLOSED
 from .const import ATTRIBUTION, DOMAIN
 from .coordinator import RyobiDataUpdateCoordinator
 
@@ -162,11 +163,16 @@ class RyobiSensor(CoordinatorEntity[RyobiDataUpdateCoordinator], SensorEntity):
     def native_value(self) -> Any:
         """Return the state of the sensor."""
         if self.entity_description.key == "door_percent_open":
+            # A confirmed closed door is 0%, even when the raw position is off
+            # by a unit or two (for example 1 after closing).
+            if self.coordinator.data.get("door_state") == STATE_CLOSED:
+                return 0
             position = self.coordinator.data.get("door_position")
             maximum = self.coordinator.data.get("max_door_position")
             if position is None or not maximum:
                 return None
-            return min(100, round(100 * position / maximum))
+            # The opener can overshoot its stored upper limit (82 of 81).
+            return max(0, min(100, round(100 * position / maximum)))
 
         val = self.coordinator.data.get(self.entity_description.key)
         if val is None and self.coordinator.client and self.coordinator.client.data:
