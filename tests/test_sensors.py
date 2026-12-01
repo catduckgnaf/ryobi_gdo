@@ -30,7 +30,7 @@ async def test_sensors(hass, mock_device, mock_api_key, mock_ws):
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert len(hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN)) == 7
+    assert len(hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN)) == 8
     assert len(hass.states.async_entity_ids(SENSOR_DOMAIN)) == 3
     assert len(hass.states.async_entity_ids(COVER_DOMAIN)) == 1
     assert len(hass.states.async_entity_ids(SWITCH_DOMAIN)) == 5
@@ -47,3 +47,27 @@ async def test_sensors(hass, mock_device, mock_api_key, mock_ws):
     state = hass.states.get("sensor.door2_wifi_signal")
     assert state
     assert state.state == "-50"
+
+    fault_entity = "binary_sensor.door2_door_fault"
+    safety_entity = "binary_sensor.door2_safety_sensor"
+    assert hass.states.get(fault_entity).state == "off"
+    safety_state = hass.states.get(safety_entity).state
+
+    client = entry.runtime_data.client
+    door_key = client.modules["garageDoor"]
+    for value, expected in (
+        (4, "on"),
+        (3, "on"),
+        ("1", "on"),
+        (255, "on"),
+        (2, "on"),
+        (0, "off"),
+    ):
+        await client.parse_message(
+            {
+                "varName": CONFIG_DATA["device_id"],
+                f"{door_key}.doorState": {"value": value},
+            }
+        )
+        assert hass.states.get(fault_entity).state == expected
+        assert hass.states.get(safety_entity).state == safety_state
