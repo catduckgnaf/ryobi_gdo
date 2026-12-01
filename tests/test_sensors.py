@@ -106,3 +106,30 @@ async def test_sensors(hass, mock_device, mock_api_key, mock_ws):
             hass.states.get(current).state,
             hass.states.get(percentage).state,
         ) == expected
+        # The cover reports the same position as Percent Open.
+        cover_entity = hass.states.async_entity_ids(COVER_DOMAIN)[0]
+        cover_position = hass.states.get(cover_entity).attributes.get(
+            "current_position"
+        )
+        assert cover_position == (
+            None if expected[1] == "unknown" else int(expected[1])
+        )
+
+    # Position updates during travel do not replace the cover's doorState
+    # attributes.
+    await client.parse_message(
+        {
+            "varName": CONFIG_DATA["device_id"],
+            f"{door_key}.doorState": {"value": 3, "lastSet": 1},
+        }
+    )
+    await client.parse_message(
+        {
+            "varName": CONFIG_DATA["device_id"],
+            f"{door_key}.doorPosition": {"value": 20, "lastSet": 2},
+        }
+    )
+    attributes = hass.states.get(cover_entity).attributes
+    assert attributes["value"] == 3
+    assert attributes["lastSet"] == 1
+    assert attributes["current_position"] == 25

@@ -20,7 +20,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import RyobiConfigEntry
-from .api import STATE_CLOSED
+from .api import door_percent_open
 from .const import ATTRIBUTION, DOMAIN
 from .coordinator import RyobiDataUpdateCoordinator
 
@@ -41,18 +41,22 @@ SENSOR_TYPES: tuple[RyobiSensorEntityDescription, ...] = (
     RyobiSensorEntityDescription(
         name="Max Door Position",
         key="max_door_position",
+        icon="mdi:arrow-collapse-up",
+        entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
         required_module="garageDoor",
     ),
     RyobiSensorEntityDescription(
         name="Current Position",
         key="door_position",
+        icon="mdi:arrow-up-down",
         state_class=SensorStateClass.MEASUREMENT,
         required_module="garageDoor",
     ),
     RyobiSensorEntityDescription(
         name="Percent Open",
         key="door_percent_open",
+        icon="mdi:garage-open-variant",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         required_module="garageDoor",
@@ -163,16 +167,7 @@ class RyobiSensor(CoordinatorEntity[RyobiDataUpdateCoordinator], SensorEntity):
     def native_value(self) -> Any:
         """Return the state of the sensor."""
         if self.entity_description.key == "door_percent_open":
-            # A confirmed closed door is 0%, even when the raw position is off
-            # by a unit or two (for example 1 after closing).
-            if self.coordinator.data.get("door_state") == STATE_CLOSED:
-                return 0
-            position = self.coordinator.data.get("door_position")
-            maximum = self.coordinator.data.get("max_door_position")
-            if position is None or not maximum:
-                return None
-            # The opener can overshoot its stored upper limit (82 of 81).
-            return max(0, min(100, round(100 * position / maximum)))
+            return door_percent_open(self.coordinator.data)
 
         val = self.coordinator.data.get(self.entity_description.key)
         if val is None and self.coordinator.client and self.coordinator.client.data:

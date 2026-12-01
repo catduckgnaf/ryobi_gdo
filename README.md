@@ -60,7 +60,7 @@ The `http://` is required. Without it this integration uses HTTPS and rejects th
 
 | Platform | Entity | Description |
 | :--- | :--- | :--- |
-| `cover` | **Garage Door** | Open/close and state monitoring |
+| `cover` | **Garage Door** | Open/close and state monitoring; shows the door's position (0-100%) when the opener reports it |
 | `light` | **Light** | Overhead garage light on/off |
 | `sensor` | **Battery** | Battery charge percentage (if backup charger installed) |
 | `sensor` | **Wi-Fi Signal** | Signal strength (dBm) |
@@ -76,6 +76,10 @@ The `http://` is required. Without it this integration uses HTTPS and rejects th
 | `binary_sensor` | **Server Connection** | Cloud WebSocket link health |
 | `fan` | **Fan / Fan 2** | Fan on/off and three-step speed control |
 | `switch` | **Inflator** | Air compressor module control |
+| `switch` | **Park Assist Laser** | Park assist laser on/off |
+| `switch` | **Bluetooth Speaker** | Bluetooth speaker on/off |
+| `switch` | **Microphone** | Bluetooth speaker microphone on/off |
+| `switch` | **Vacation Mode** | Locks out the wall keypad; works with the cloud and with `ryobi-local-server` 1.3.1 or later |
 
 ---
 
