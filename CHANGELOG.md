@@ -12,10 +12,17 @@
 
 - An unrecognized `doorState` value now turns on Door Fault as well as reporting the cover as fault, so the two always agree.
 - **Percent Open** reads 0% whenever the opener reports the door closed, and never goes above 100%. Openers can overshoot the stored limit by a unit (82 of 81) or settle at 1 when closed, as Barry found in testing.
+- Position updates no longer overwrite the garage door's attributes. They arrive about every 1.5 seconds while the door moves.
+
+### Improvements
+
+- The **Garage Door** cover now shows how far open the door is (0-100%), using the same value as Percent Open.
+- **Max Door Position** is a diagnostic entity, and the position sensors have icons.
+- The README lists every switch, including **Vacation Mode**, which now also works in local mode with `ryobi-local-server` 1.3.1.
 
 ### Testing
 
-- Polling and WebSocket coverage for door faults (including unrecognized states and reset on a new client), valid and invalid position readings, the 0% closed reading and the 100% cap.
+- Polling and WebSocket coverage for the cover position, attribute handling, door faults (including unrecognized states and reset on a new client), valid and invalid position readings, the 0% closed reading and the 100% cap.
 
 ## 1.0.0
 
