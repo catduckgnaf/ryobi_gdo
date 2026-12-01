@@ -16,6 +16,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import RyobiConfigEntry
+from .api import door_percent_open
 from .const import DOMAIN
 from .coordinator import RyobiDataUpdateCoordinator
 
@@ -78,6 +79,11 @@ class RyobiCover(CoordinatorEntity[RyobiDataUpdateCoordinator], CoverEntity):
         if state is None:
             return None
         return state == STATE_CLOSING
+
+    @property
+    def current_cover_position(self) -> int | None:
+        """Return how far open the door is (0 closed, 100 open), if known."""
+        return door_percent_open(self.coordinator.data)
 
     @property
     def is_closed(self) -> bool | None:

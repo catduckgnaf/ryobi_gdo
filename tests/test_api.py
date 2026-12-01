@@ -62,6 +62,34 @@ async def test_new_client_starts_with_door_fault_clear(client):
 
 
 @pytest.mark.asyncio
+async def test_polled_door_positions_accept_valid_and_reject_invalid(client):
+    """Polling stores valid raw positions and marks invalid readings unknown."""
+    door = "garageDoor_7"
+    await client._index_modules({door: {}})
+    for position, maximum, expected in (
+        (41, 81, (41, 81)),
+        ("0", "81", (0, 81)),
+        (254, 0, (None, None)),
+        ("bad", 255, (None, None)),
+        (True, None, (None, None)),
+    ):
+        client._parse_garage_door(
+            {
+                door: {
+                    "at": {
+                        "doorPosition": {"value": position},
+                        "maxDoorPosition": {"value": maximum},
+                    }
+                }
+            }
+        )
+        assert (
+            client.data["door_position"],
+            client.data["max_door_position"],
+        ) == expected
+
+
+@pytest.mark.asyncio
 async def test_index_modules_tracks_fans_and_skips_empty_ports(client):
     """Index all active fan instances while ignoring empty module ports."""
     dtm = {

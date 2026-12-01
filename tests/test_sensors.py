@@ -31,7 +31,7 @@ async def test_sensors(hass, mock_device, mock_api_key, mock_ws):
     await hass.async_block_till_done()
 
     assert len(hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN)) == 8
-    assert len(hass.states.async_entity_ids(SENSOR_DOMAIN)) == 3
+    assert len(hass.states.async_entity_ids(SENSOR_DOMAIN)) == 5
     assert len(hass.states.async_entity_ids(COVER_DOMAIN)) == 1
     assert len(hass.states.async_entity_ids(SWITCH_DOMAIN)) == 5
     entries = hass.config_entries.async_entries(DOMAIN)
@@ -71,3 +71,65 @@ async def test_sensors(hass, mock_device, mock_api_key, mock_ws):
         )
         assert hass.states.get(fault_entity).state == expected
         assert hass.states.get(safety_entity).state == safety_state
+
+    current = "sensor.door2_current_position"
+    percentage = "sensor.door2_percent_open"
+    maximum = "sensor.door2_max_door_position"
+    assert hass.states.get(current).state == "0"
+    assert hass.states.get(percentage).state == "0"
+    assert hass.states.get(maximum) is None
+    max_entity = er.async_get(hass).async_get(maximum)
+    assert max_entity is not None
+    assert max_entity.disabled_by == er.RegistryEntryDisabler.INTEGRATION
+
+    for reading, expected in (
+        (
+            {"doorState": 3, "doorPosition": 41, "maxDoorPosition": "81"},
+            ("41", "51"),
+        ),
+        ({"doorPosition": 82}, ("82", "100")),
+        ({"maxDoorPosition": 0}, ("82", "unknown")),
+        ({"doorPosition": 254, "maxDoorPosition": 81}, ("unknown", "unknown")),
+        # A confirmed closed door reads 0% even if the raw position is 1.
+        ({"doorState": 0, "doorPosition": 1}, ("1", "0")),
+    ):
+        await client.parse_message(
+            {
+                "varName": CONFIG_DATA["device_id"],
+                **{
+                    f"{door_key}.{key}": {"value": value}
+                    for key, value in reading.items()
+                },
+            }
+        )
+        assert (
+            hass.states.get(current).state,
+            hass.states.get(percentage).state,
+        ) == expected
+        # The cover reports the same position as Percent Open.
+        cover_entity = hass.states.async_entity_ids(COVER_DOMAIN)[0]
+        cover_position = hass.states.get(cover_entity).attributes.get(
+            "current_position"
+        )
+        assert cover_position == (
+            None if expected[1] == "unknown" else int(expected[1])
+        )
+
+    # Position updates during travel do not replace the cover's doorState
+    # attributes.
+    await client.parse_message(
+        {
+            "varName": CONFIG_DATA["device_id"],
+            f"{door_key}.doorState": {"value": 3, "lastSet": 1},
+        }
+    )
+    await client.parse_message(
+        {
+            "varName": CONFIG_DATA["device_id"],
+            f"{door_key}.doorPosition": {"value": 20, "lastSet": 2},
+        }
+    )
+    attributes = hass.states.get(cover_entity).attributes
+    assert attributes["value"] == 3
+    assert attributes["lastSet"] == 1
+    assert attributes["current_position"] == 25

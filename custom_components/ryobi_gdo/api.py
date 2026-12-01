@@ -32,7 +32,29 @@ STATE_CLOSING = "closing"
 STATE_OPEN = "open"
 STATE_OPENING = "opening"
 
+POSITION_FIELDS = {
+    "doorPosition": ("door_position", 0),
+    "maxDoorPosition": ("max_door_position", 1),
+}
+
 LOGGER = logging.getLogger(__name__)
+
+
+def door_percent_open(data: dict[str, Any]) -> int | None:
+    """Return how far open the door is, 0-100, or None when unknown.
+
+    A door the opener reports closed is 0%, even when the raw counter settles
+    at 1. The counter can also overshoot the stored upper limit (82 of 81),
+    so the result is clamped.
+    """
+    if data.get("door_state") == STATE_CLOSED:
+        return 0
+    position = data.get("door_position")
+    maximum = data.get("max_door_position")
+    if position is None or not maximum:
+        return None
+    return max(0, min(100, round(100 * position / maximum)))
+
 
 METHOD = "method"
 PARAMS = "params"
@@ -268,6 +290,22 @@ class RyobiApiClient:
         elif state == STATE_CLOSED:
             self._data["door_fault"] = False
 
+    def _update_door_position(self, attribute: str, value: Any) -> None:
+        """Store a valid raw position or mark the reading unknown."""
+        key, minimum = POSITION_FIELDS[attribute]
+        position: int | None = None
+        # bool is an int subclass, but True is not a position.
+        if isinstance(value, int) and not isinstance(value, bool):
+            position = value
+        elif isinstance(value, str):
+            try:
+                position = int(value)
+            except ValueError:
+                position = None
+        self._data[key] = (
+            position if position is not None and minimum <= position < 0xFE else None
+        )
+
     def _parse_garage_door(self, dtm: dict[str, Any]) -> None:
         """Parse core garage door state values."""
         if "garageDoor" not in self._modules:
@@ -282,6 +320,9 @@ class RyobiApiClient:
             self._data["vacationMode"] = gdo_at["vacationMode"].get("value")
         if "motionSensor" in gdo_at:
             self._data["motion"] = gdo_at["motionSensor"].get("value")
+        for attribute in POSITION_FIELDS:
+            if attribute in gdo_at:
+                self._update_door_position(attribute, gdo_at[attribute].get("value"))
 
     def _parse_accessories(self, dtm: dict[str, Any]) -> None:
         """Parse accessory plug-in module values."""
@@ -584,7 +625,12 @@ class RyobiApiClient:
                 self._data["vacationMode"] = value_dict["value"]
             elif module_name == "sensorFlag" and "value" in value_dict:
                 self._data["safety"] = value_dict["value"]
-            self._data["door_attributes"] = dict(value_dict)
+            elif module_name in POSITION_FIELDS and "value" in value_dict:
+                self._update_door_position(module_name, value_dict["value"])
+            # The cover's attributes describe its doorState. Position arrives
+            # about every 1.5 s while the door moves and must not replace them.
+            if module_name == "doorState":
+                self._data["door_attributes"] = dict(value_dict)
         elif "garageLight" in key:
             if module_name == "lightState" and "value" in value_dict:
                 self._data["light_state"] = value_dict["value"]

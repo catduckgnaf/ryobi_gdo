@@ -20,6 +20,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import RyobiConfigEntry
+from .api import door_percent_open
 from .const import ATTRIBUTION, DOMAIN
 from .coordinator import RyobiDataUpdateCoordinator
 
@@ -37,6 +38,29 @@ class RyobiSensorEntityDescription(SensorEntityDescription):
 # Home Assistant's inherited entity-description fields are not visible to Pylint.
 # pylint: disable=unexpected-keyword-arg
 SENSOR_TYPES: tuple[RyobiSensorEntityDescription, ...] = (
+    RyobiSensorEntityDescription(
+        name="Max Door Position",
+        key="max_door_position",
+        icon="mdi:arrow-collapse-up",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        required_module="garageDoor",
+    ),
+    RyobiSensorEntityDescription(
+        name="Current Position",
+        key="door_position",
+        icon="mdi:arrow-up-down",
+        state_class=SensorStateClass.MEASUREMENT,
+        required_module="garageDoor",
+    ),
+    RyobiSensorEntityDescription(
+        name="Percent Open",
+        key="door_percent_open",
+        icon="mdi:garage-open-variant",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        required_module="garageDoor",
+    ),
     RyobiSensorEntityDescription(
         name="Battery Level",
         key="battery_level",
@@ -142,6 +166,9 @@ class RyobiSensor(CoordinatorEntity[RyobiDataUpdateCoordinator], SensorEntity):
     @property
     def native_value(self) -> Any:
         """Return the state of the sensor."""
+        if self.entity_description.key == "door_percent_open":
+            return door_percent_open(self.coordinator.data)
+
         val = self.coordinator.data.get(self.entity_description.key)
         if val is None and self.coordinator.client and self.coordinator.client.data:
             val = self.coordinator.client.data.get(self.entity_description.key)

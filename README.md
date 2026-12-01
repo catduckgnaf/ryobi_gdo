@@ -60,19 +60,26 @@ The `http://` is required. Without it this integration uses HTTPS and rejects th
 
 | Platform | Entity | Description |
 | :--- | :--- | :--- |
-| `cover` | **Garage Door** | Open/close and state monitoring |
+| `cover` | **Garage Door** | Open/close and state monitoring; shows the door's position (0-100%) when the opener reports it |
 | `light` | **Light** | Overhead garage light on/off |
 | `sensor` | **Battery** | Battery charge percentage (if backup charger installed) |
 | `sensor` | **Wi-Fi Signal** | Signal strength (dBm) |
+| `sensor` | **Max Door Position** | Raw upper travel limit, disabled by default |
+| `sensor` | **Current Position** | Raw position reported by the opener |
+| `sensor` | **Percent Open** | Current position as a percentage of the reported upper limit, capped at 100%; reads 0% when the opener reports the door closed |
 | `binary_sensor` | **Motion** | Built-in motion sensor detection |
 | `binary_sensor` | **Safety Sensor** | Laser/safety beam obstruction status |
-| `binary_sensor` | **Door Fault** | Turns on when the opener reports a fault and clears on confirmed closure, integration reload, or Home Assistant restart |
+| `binary_sensor` | **Door Fault** | Turns on when the opener reports a fault (or an unrecognized door state) and clears on confirmed closure, integration reload, or Home Assistant restart |
 | `binary_sensor` | **Vacation Mode** | Vacation lockout switch state |
 | `binary_sensor` | **Park Assist Laser** | Laser module status |
 | `binary_sensor` | **Bluetooth Speaker** | Bluetooth speaker connection |
 | `binary_sensor` | **Server Connection** | Cloud WebSocket link health |
 | `fan` | **Fan / Fan 2** | Fan on/off and three-step speed control |
 | `switch` | **Inflator** | Air compressor module control |
+| `switch` | **Park Assist Laser** | Park assist laser on/off |
+| `switch` | **Bluetooth Speaker** | Bluetooth speaker on/off |
+| `switch` | **Microphone** | Bluetooth speaker microphone on/off |
+| `switch` | **Vacation Mode** | Locks out the wall keypad; works with the cloud and with `ryobi-local-server` 1.3.1 or later |
 
 ---
 
