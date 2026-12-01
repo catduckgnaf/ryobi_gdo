@@ -29,6 +29,39 @@ async def test_polled_door_state_keeps_fault_until_closed(client):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("value", (255, "9", None))
+async def test_unrecognized_door_state_turns_on_door_fault(client, value):
+    """An unknown doorState reports a fault on both the cover and Door Fault."""
+    door = "garageDoor_7"
+    await client._index_modules({door: {}})
+    client._parse_garage_door({door: {"at": {"doorState": {"value": 1}}}})
+    assert client.data["door_fault"] is False
+
+    client._parse_garage_door({door: {"at": {"doorState": {"value": value}}}})
+    assert client.data["door_state"] == "fault"
+    assert client.data["door_fault"] is True
+
+    client._parse_garage_door({door: {"at": {"doorState": {"value": 0}}}})
+    assert client.data["door_fault"] is False
+
+
+@pytest.mark.asyncio
+async def test_new_client_starts_with_door_fault_clear(client):
+    """A reload or restart creates a new client, which starts with no fault."""
+    door = "garageDoor_7"
+    await client._index_modules({door: {}})
+    client._parse_garage_door({door: {"at": {"doorState": {"value": 4}}}})
+    assert client.data["door_fault"] is True
+
+    reloaded = RyobiApiClient(
+        username="TestUser",
+        password="FakePassword",
+        device_id="fakedeviceID02",
+    )
+    assert reloaded.data["door_fault"] is False
+
+
+@pytest.mark.asyncio
 async def test_index_modules_tracks_fans_and_skips_empty_ports(client):
     """Index all active fan instances while ignoring empty module ports."""
     dtm = {

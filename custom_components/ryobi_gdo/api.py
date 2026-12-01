@@ -262,9 +262,16 @@ class RyobiApiClient:
     def _update_door_state(self, value: Any) -> None:
         """Update the cover state and keep a reported fault until closed."""
         state = self.DOOR_STATE.get(str(value))
-        self._data["door_state"] = state or "fault"
-        if state in ("fault", STATE_CLOSED):
-            self._data["door_fault"] = state == "fault"
+        if state is None:
+            # An unrecognized value is reported as a fault, so the Door Fault
+            # sensor must agree with the cover.
+            LOGGER.debug("Unrecognized doorState value: %s", value)
+            state = "fault"
+        self._data["door_state"] = state
+        if state == "fault":
+            self._data["door_fault"] = True
+        elif state == STATE_CLOSED:
+            self._data["door_fault"] = False
 
     def _update_door_position(self, attribute: str, value: Any) -> None:
         """Store a valid raw position or mark the reading unknown."""
