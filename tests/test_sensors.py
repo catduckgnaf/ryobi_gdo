@@ -56,7 +56,12 @@ async def test_sensors(hass, mock_device, mock_api_key, mock_ws):
     client = entry.runtime_data.client
     door_key = client.modules["garageDoor"]
     for value, expected in (
-        (4, "on"), (3, "on"), ("1", "on"), (255, "on"), (2, "on"), (0, "off")
+        (4, "on"),
+        (3, "on"),
+        ("1", "on"),
+        (255, "on"),
+        (2, "on"),
+        (0, "off"),
     ):
         await client.parse_message(
             {
