@@ -49,6 +49,12 @@ BINARY_SENSORS: tuple[RyobiBinarySensorEntityDescription, ...] = (
         required_module="garageDoor",
     ),
     RyobiBinarySensorEntityDescription(
+        name="Door Fault",
+        key="door_fault",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        required_module="garageDoor",
+    ),
+    RyobiBinarySensorEntityDescription(
         name="Vacation Mode",
         key="vacationMode",
         icon="mdi:wallet-travel",

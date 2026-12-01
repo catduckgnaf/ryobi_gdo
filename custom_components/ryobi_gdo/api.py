@@ -253,6 +253,12 @@ class RyobiApiClient:
             LOGGER.error("Error parsing device list: %s", err)
         return devices
 
+    def _update_door_state(self, value: Any) -> None:
+        """Update the cover state and report a fault only for an explicit code."""
+        state = self.DOOR_STATE.get(str(value))
+        self._data["door_state"] = state or "fault"
+        self._data["door_fault"] = None if state is None else state == "fault"
+
     def _parse_garage_door(self, dtm: dict[str, Any]) -> None:
         """Parse core garage door state values."""
         if "garageDoor" not in self._modules:
@@ -260,8 +266,7 @@ class RyobiApiClient:
         gdo_key = self._modules["garageDoor"]
         gdo_at = dtm.get(gdo_key, {}).get("at", {})
         if "doorState" in gdo_at:
-            raw_state = str(gdo_at["doorState"].get("value", "4"))
-            self._data["door_state"] = self.DOOR_STATE.get(raw_state, "fault")
+            self._update_door_state(gdo_at["doorState"].get("value"))
         if "sensorFlag" in gdo_at:
             self._data["safety"] = gdo_at["sensorFlag"].get("value")
         if "vacationMode" in gdo_at:
@@ -563,9 +568,7 @@ class RyobiApiClient:
 
         if "garageDoor" in key:
             if module_name == "doorState" and "value" in value_dict:
-                self._data["door_state"] = self.DOOR_STATE.get(
-                    str(value_dict["value"]), "fault"
-                )
+                self._update_door_state(value_dict["value"])
             elif module_name == "motionSensor" and "value" in value_dict:
                 self._data["motion"] = value_dict["value"]
             elif module_name == "vacationMode" and "value" in value_dict:
