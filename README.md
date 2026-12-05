@@ -74,6 +74,7 @@ The `http://` is required. Without it this integration uses HTTPS and rejects th
 | `binary_sensor` | **Park Assist Laser** | Laser module status |
 | `binary_sensor` | **Bluetooth Speaker** | Bluetooth speaker connection |
 | `binary_sensor` | **Server Connection** | Cloud WebSocket link health |
+| `binary_sensor` | **Cloud Mirror** | Beta. Only with `ryobi-local-server` 1.3.2+ and its `cloud_mirror` option on: whether the server's session to the Ryobi cloud (which keeps the Ryobi app working) is up |
 | `fan` | **Fan / Fan 2** | Fan on/off and three-step speed control |
 | `switch` | **Inflator** | Air compressor module control |
 | `switch` | **Park Assist Laser** | Park assist laser on/off |

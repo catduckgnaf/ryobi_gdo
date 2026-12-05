@@ -432,6 +432,7 @@ class RyobiApiClient:
             )
             self._data["is_local"] = self.is_local
             self._data["server_host"] = self.host
+            self._parse_cloud_mirror(request.get("cloud_mirror"))
 
             LOGGER.debug("Updated data: %s", self._data)
 
@@ -450,6 +451,23 @@ class RyobiApiClient:
         except (KeyError, IndexError, TypeError) as error:
             LOGGER.error("Exception while parsing update response: %s", error)
             return False
+
+    def _parse_cloud_mirror(self, mirror: Any) -> None:
+        """Record ryobi-local-server's optional cloud mirror (beta) status.
+
+        The block is present only when the server's cloud_mirror option is on.
+        Without it nothing is stored, so no Cloud Mirror entity is created.
+        """
+        if not isinstance(mirror, dict) or mirror.get("enabled") is not True:
+            self._data.pop("cloud_mirror", None)
+            self._data.pop("cloud_mirror_attrs", None)
+            return
+        self._data["cloud_mirror"] = mirror.get("connected") is True
+        self._data["cloud_mirror_attrs"] = {
+            "status_only": mirror.get("status_only") is True,
+            "last_error": mirror.get("last_error"),
+            "since": mirror.get("since"),
+        }
 
     async def _index_modules(self, dtm: dict) -> bool:
         """Index and add modules to dictionary, ignoring empty ports."""

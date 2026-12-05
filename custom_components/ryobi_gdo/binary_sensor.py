@@ -30,6 +30,8 @@ class RyobiBinarySensorEntityDescription(BinarySensorEntityDescription):
 
     name: str | None = None
     required_module: str | None = None
+    # Created only when the server reports this key (optional server features).
+    required_data_key: str | None = None
 
 
 # Home Assistant's inherited entity-description fields are not visible to Pylint.
@@ -99,6 +101,14 @@ BINARY_SENSORS: tuple[RyobiBinarySensorEntityDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         required_module=None,
     ),
+    RyobiBinarySensorEntityDescription(
+        name="Cloud Mirror",
+        key="cloud_mirror",
+        device_class=BinarySensorDeviceClass.CONNECTIVITY,
+        icon="mdi:cloud-sync",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        required_data_key="cloud_mirror",
+    ),
 )
 
 
@@ -112,6 +122,11 @@ async def async_setup_entry(
     binary_sensors: list[RyobiBinarySensor] = []
 
     for description in BINARY_SENSORS:
+        if (
+            description.required_data_key is not None
+            and description.required_data_key not in (coordinator.data or {})
+        ):
+            continue
         # Check module presence
         if (
             description.required_module is None
@@ -157,6 +172,13 @@ class RyobiBinarySensor(
                 not in self.coordinator.client.modules
             ):
                 return False
+        if (
+            self.entity_description.required_data_key is not None
+            and self.entity_description.required_data_key
+            not in (self.coordinator.data or {})
+        ):
+            # The server option was turned off after setup.
+            return False
         return super().available
 
     @property
@@ -195,4 +217,6 @@ class RyobiBinarySensor(
                 "server_host": self.coordinator.client.host,
                 "websocket_listening": bool(self.coordinator.client.ws_listening),
             }
+        if self._key == "cloud_mirror":
+            return dict(self.coordinator.data.get("cloud_mirror_attrs") or {})
         return {}

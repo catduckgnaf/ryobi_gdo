@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.2
+
+### New (beta)
+
+- **Cloud Mirror** diagnostic binary sensor for `ryobi-local-server` 1.3.2's beta `cloud_mirror` option, which keeps the Ryobi app working while the opener stays local (ryobi-local-server#25). It is on while the server's session to the Ryobi cloud is up, and its attributes show `status_only`, `last_error` and `since`.
+- The sensor is created only when the server reports the option is on. With the Ryobi cloud, an older local server, or the option off (its default), nothing changes and no new entity appears. If the option is turned off later, the sensor becomes unavailable.
+
+### Testing
+
+- Coverage for the sensor's absence by default, connected and disconnected states, and malformed server data.
+
 ## 1.0.1
 
 ### New
