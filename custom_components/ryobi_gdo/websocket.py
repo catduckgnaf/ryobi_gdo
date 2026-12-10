@@ -7,6 +7,7 @@ import copy
 import json
 import logging
 from collections import abc
+from time import monotonic
 
 import aiohttp
 
@@ -16,6 +17,7 @@ LOGGER = logging.getLogger(__name__)
 
 INITIAL_RETRY_DELAY = 5
 MAX_RETRY_DELAY = 600
+RETRY_RESET_AFTER = 60
 
 # Websocket errors
 ERROR_AUTH_FAILURE = "Authorization failure"
@@ -100,6 +102,8 @@ class RyobiWebSocket:
         await self._set_state(STATE_STARTING)
 
         header = {"Connection": "keep-alive, Upgrade", "handshakeTimeout": "10000"}
+        stable_at = None
+        retry_reason = "connection closed"
 
         try:
             async with self.session.ws_connect(
@@ -121,7 +125,7 @@ class RyobiWebSocket:
                         raise aiohttp.ClientConnectionError("Subscription write failed")
 
                 await self._set_state(STATE_CONNECTED)
-                self._retry_delay = INITIAL_RETRY_DELAY
+                stable_at = monotonic() + RETRY_RESET_AFTER
 
                 async for message in ws_client:
                     if self._state == STATE_STOPPED:
@@ -137,7 +141,6 @@ class RyobiWebSocket:
                             )
 
                     elif message.type == aiohttp.WSMsgType.CLOSED:
-                        LOGGER.warning("Websocket connection closed by server")
                         break
 
                     elif message.type == aiohttp.WSMsgType.ERROR:
@@ -165,25 +168,27 @@ class RyobiWebSocket:
                 await self._set_state(STATE_STOPPED)
                 return
 
-            retry_delay = self._retry_delay
-            self._retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY)
-            LOGGER.warning(
-                "Websocket connection failed, retrying in %ds: %s", retry_delay, error
-            )
-            await self._set_state(STATE_DISCONNECTED)
-            await asyncio.sleep(retry_delay)
+            retry_reason = str(error)
 
         except Exception as error:  # pylint: disable=broad-except
             if self._state != STATE_STOPPED:
                 LOGGER.exception("Unexpected exception in websocket loop: %s", error)
                 self._error_reason = ERROR_UNKNOWN
                 await self._set_state(STATE_STOPPED)
+            return
 
-        else:
-            if self._state != STATE_STOPPED:
-                LOGGER.debug("Websocket loop exited normally, disconnecting")
-                await self._set_state(STATE_DISCONNECTED)
-                await asyncio.sleep(INITIAL_RETRY_DELAY)
+        if self._state == STATE_STOPPED:
+            return
+        if stable_at is not None and monotonic() >= stable_at:
+            self._retry_delay = INITIAL_RETRY_DELAY
+
+        retry_delay = self._retry_delay
+        self._retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY)
+        LOGGER.warning(
+            "Websocket disconnected, retrying in %ds: %s", retry_delay, retry_reason
+        )
+        await self._set_state(STATE_DISCONNECTED)
+        await asyncio.sleep(retry_delay)
 
     async def listen(self) -> None:
         """Start the listening websocket loop."""

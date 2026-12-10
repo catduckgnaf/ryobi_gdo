@@ -4,7 +4,7 @@
 import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import aiohttp
 import pytest
@@ -151,13 +151,21 @@ async def test_listener_recovers_after_unavailable_handshake_and_network_errors(
     transport.session.ws_connect.side_effect = [*failures, context]
 
     async def sleep_until_recovered(_delay):
-        if transport.session.ws_connect.call_count > len(failures):
+        if (
+            transport.session.ws_connect.call_count > len(failures)
+            and transport.state == STATE_DISCONNECTED
+        ):
             await transport.close()
 
-    with patch(
-        "custom_components.ryobi_gdo.websocket.asyncio.sleep",
-        side_effect=sleep_until_recovered,
-    ) as sleep:
+    with (
+        patch(
+            "custom_components.ryobi_gdo.websocket.asyncio.sleep",
+            side_effect=sleep_until_recovered,
+        ) as sleep,
+        patch(
+            "custom_components.ryobi_gdo.websocket.monotonic", side_effect=[100, 160]
+        ),
+    ):
         async with asyncio.timeout(1):
             await transport.listen()
 
@@ -182,6 +190,32 @@ async def test_listener_recovers_after_unavailable_handshake_and_network_errors(
         json.loads(call.args[0])["method"] for call in socket.send_str.await_args_list
     ]
     assert methods == ["srvWebSocketAuth", "wskSubscribe"]
+
+
+async def test_short_lived_connections_back_off_after_normal_close(transport):
+    """A successful upgrade followed by a quick close still increases backoff."""
+    socket = MagicMock(closed=False, send_str=AsyncMock())
+    socket.__aiter__.return_value = []
+    context = AsyncMock()
+    context.__aenter__.return_value = socket
+    transport.session.ws_connect.return_value = context
+
+    with (
+        patch("custom_components.ryobi_gdo.websocket.asyncio.sleep") as sleep,
+        patch("custom_components.ryobi_gdo.websocket.monotonic", return_value=100),
+    ):
+        for _ in range(3):
+            await transport.running()
+
+    assert [call.args[0] for call in sleep.await_args_list] == [
+        0.5,
+        5,
+        0.5,
+        10,
+        0.5,
+        20,
+    ]
+    assert transport.state == STATE_DISCONNECTED
 
 
 @pytest.mark.parametrize("failed_method", ["srvWebSocketAuth", "wskSubscribe"])
