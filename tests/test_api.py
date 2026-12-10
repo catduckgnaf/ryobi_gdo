@@ -1,11 +1,14 @@
 """Test module indexing and fan state handling."""
 
-from unittest.mock import AsyncMock, MagicMock
+import asyncio
+from unittest.mock import AsyncMock, MagicMock, Mock
 
+import aiohttp
 import pytest
 
 from custom_components.ryobi_gdo.api import RyobiApiClient
 from custom_components.ryobi_gdo.coordinator import RyobiDataUpdateCoordinator
+from custom_components.ryobi_gdo.websocket import STATE_DISCONNECTED, STATE_STOPPED
 
 
 @pytest.fixture
@@ -177,7 +180,6 @@ async def test_send_command_forwards_module_instance_index():
     coordinator = object.__new__(RyobiDataUpdateCoordinator)
     coordinator.client = MagicMock()
     coordinator.device_id = "fakedeviceID02"
-    coordinator._websocket_check = AsyncMock()
     coordinator.client.get_module.return_value = 1
     coordinator.client.get_module_type.return_value = 3
     coordinator.client.ws.state = "connected"
@@ -187,3 +189,29 @@ async def test_send_command_forwards_module_instance_index():
 
     coordinator.client.get_module.assert_called_once_with("fan", 1)
     coordinator.client.ws.send_message.assert_awaited_once_with(1, 3, "speed", 2)
+
+
+@pytest.mark.asyncio
+async def test_websocket_unload_cancels_the_single_retrying_listener(client):
+    """Backoff keeps one listener and can be cancelled before the next attempt."""
+    client.session = Mock()
+    client.session.ws_connect.side_effect = aiohttp.ClientConnectionError("offline")
+    client.api_key = "test-key"
+    disconnected = asyncio.Event()
+
+    async def connection_changed():
+        if client.ws.state == STATE_DISCONNECTED:
+            disconnected.set()
+
+    client.callback = connection_changed
+    await client.ws_connect()
+    try:
+        async with asyncio.timeout(1):
+            await disconnected.wait()
+        assert not client.ws_connected
+        await client.ws_connect()
+    finally:
+        await client.ws_disconnect()
+
+    client.session.ws_connect.assert_called_once()
+    assert client.ws.state == STATE_STOPPED

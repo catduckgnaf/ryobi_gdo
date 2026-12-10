@@ -198,7 +198,7 @@ class RyobiBinarySensor(
     def is_on(self) -> bool | None:
         """Return True if the binary sensor is on."""
         if self._key == "websocket":
-            return bool(self.coordinator.client.ws_listening)
+            return bool(self.coordinator.client.ws_connected)
 
         val = self.coordinator.data.get(self._key)
         if val is None:
@@ -215,7 +215,7 @@ class RyobiBinarySensor(
                 "server_type": server_type,
                 "is_local": is_local,
                 "server_host": self.coordinator.client.host,
-                "websocket_listening": bool(self.coordinator.client.ws_listening),
+                "websocket_listening": bool(self.coordinator.client.ws_connected),
             }
         if self._key == "cloud_mirror":
             return dict(self.coordinator.data.get("cloud_mirror_attrs") or {})

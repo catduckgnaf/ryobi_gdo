@@ -26,20 +26,19 @@ async def coordinator(hass):
     )
     entry.add_to_hass(hass)
     result = RyobiDataUpdateCoordinator(hass, 30, entry)
-    result._websocket_check = AsyncMock()
     result.async_request_refresh = AsyncMock()
     result.async_set_updated_data({"door_state": "closed"})
     result.client.ws = RyobiWebSocket(
         AsyncMock(), "test-user", "test-key", "test-device", session=Mock()
     )
     result.client.ws._state = STATE_CONNECTED
-    result.client.ws._ws_client = Mock(closed=False, send_str=AsyncMock())
+    result.client.ws._ws_client = Mock(
+        closed=False, send_str=AsyncMock(), close=AsyncMock()
+    )
     return result
 
 
-@pytest.mark.parametrize(
-    "failure", ["missing", "disconnected", "closed", "send_error", "connect_error"]
-)
+@pytest.mark.parametrize("failure", ["missing", "disconnected", "closed", "send_error"])
 async def test_cover_open_surfaces_delivery_failure(coordinator, failure):
     """A failed transmission must not look like a successful HA service call."""
     if failure == "missing":
@@ -52,8 +51,6 @@ async def test_cover_open_surfaces_delivery_failure(coordinator, failure):
         coordinator.client.ws._ws_client.send_str.side_effect = ConnectionError(
             "offline"
         )
-    else:
-        coordinator._websocket_check.side_effect = ConnectionError("offline")
 
     with pytest.raises(HomeAssistantError):
         await RyobiCover(coordinator).async_open_cover()

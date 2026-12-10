@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- The WebSocket retries without an attempt limit after a disconnect, network failure, or HTTP 404, 408, 429, or 5xx handshake response. Retries start at five seconds and back off to at most two minutes between attempts. Commands fail while the connection is down.
+- Reload the integration if the WebSocket stops after another handshake rejection (including HTTP 401) or an unexpected listener error.
+
 ## 1.0.2
 
 ### New (beta)

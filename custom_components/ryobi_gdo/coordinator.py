@@ -15,6 +15,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import RyobiApiClient
 from .const import CONF_DEVICE_ID, CONF_HOST, DEFAULT_HOST
+from .websocket import STATE_CONNECTED
 
 LOGGER = logging.getLogger(__name__)
 
@@ -78,10 +79,9 @@ class RyobiDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     ) -> None:
         """Send command to GDO via WebSocket."""
         try:
-            await self._websocket_check()
             module = self.client.get_module(device, index)
             module_type = self.client.get_module_type(device)
-            if self.client.ws is not None and self.client.ws.state == "connected":
+            if self.client.ws is not None and self.client.ws.state == STATE_CONNECTED:
                 LOGGER.info(
                     "Sending %s=%s (module=%d, type=%d) to %s",
                     command,
@@ -106,17 +106,6 @@ class RyobiDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError(
                 "Unable to send Ryobi command; physical action is unconfirmed"
             ) from err
-
-    async def _websocket_check(self) -> None:
-        """Handle reconnection of websocket if not connected."""
-        ws = self.client.ws
-        if ws is not None and ws.state not in ("connected", "starting"):
-            LOGGER.debug("Websocket inactive, ensuring reconnection")
-            if ws.state != "stopped":
-                await ws.close()
-        if not self.client.ws_listening:
-            LOGGER.debug("Attempting websocket reconnection")
-            await self.client.ws_connect()
 
     async def websocket_update(self) -> None:
         """Trigger processing updated websocket data."""

@@ -1,18 +1,17 @@
 # pylint: disable=protected-access,redefined-outer-name
 """Offline transport regressions; never connect to an opener or cloud service."""
 
+import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import aiohttp
 import pytest
 
 from custom_components.ryobi_gdo.websocket import (
     ERROR_AUTH_FAILURE,
-    ERROR_TOO_MANY_RETRIES,
     ERROR_UNKNOWN,
-    MAX_FAILED_ATTEMPTS,
     SIGNAL_CONNECTION_STATE,
     STATE_CONNECTED,
     STATE_DISCONNECTED,
@@ -102,7 +101,9 @@ async def test_disconnected_command_is_not_sent(transport):
 async def test_send_failure_signals_disconnect(transport):
     """Return failure and propagate the error reason exactly once."""
     transport._ws_client = Mock(
-        closed=False, send_str=AsyncMock(side_effect=ConnectionError("send failed"))
+        closed=False,
+        send_str=AsyncMock(side_effect=ConnectionError("send failed")),
+        close=AsyncMock(),
     )
     assert await transport.websocket_send({"method": "test"}) is False
     assert transport.state == STATE_DISCONNECTED
@@ -110,6 +111,7 @@ async def test_send_failure_signals_disconnect(transport):
         SIGNAL_CONNECTION_STATE, STATE_DISCONNECTED, "send failed"
     )
     assert transport._error_reason is None
+    transport._ws_client.close.assert_awaited_once()
 
 
 async def test_close_closes_socket_once(transport):
@@ -121,7 +123,7 @@ async def test_close_closes_socket_once(transport):
 
 
 @pytest.mark.parametrize(
-    "status,reason", [(401, ERROR_AUTH_FAILURE), (503, ERROR_UNKNOWN)]
+    "status,reason", [(401, ERROR_AUTH_FAILURE), (403, ERROR_UNKNOWN)]
 )
 async def test_handshake_http_error_stops(transport, status, reason):
     """Surface rejected handshakes with the appropriate connection reason."""
@@ -133,34 +135,96 @@ async def test_handshake_http_error_stops(transport, status, reason):
     transport.callback.assert_any_await(SIGNAL_CONNECTION_STATE, STATE_STOPPED, reason)
 
 
-@pytest.mark.parametrize("attempts", [0, 2, MAX_FAILED_ATTEMPTS])
-async def test_connection_retry_backoff_and_limit(transport, attempts):
-    """Retry with bounded delay and stop after exhausting the retry budget."""
-    transport.failed_attempts = attempts
-    transport.session.ws_connect.side_effect = aiohttp.ClientConnectionError("offline")
-    with patch(
-        "custom_components.ryobi_gdo.websocket.asyncio.sleep", new_callable=AsyncMock
-    ) as sleep:
-        await transport.running()
-    if attempts == MAX_FAILED_ATTEMPTS:
-        assert transport.state == STATE_STOPPED
-        sleep.assert_not_awaited()
-        transport.callback.assert_any_await(
-            SIGNAL_CONNECTION_STATE, STATE_STOPPED, ERROR_TOO_MANY_RETRIES
-        )
-    else:
-        assert transport.failed_attempts == attempts + 1
-        assert transport.state == STATE_DISCONNECTED
-        sleep.assert_awaited_once_with(min(2**attempts * 5, 120))
+@pytest.mark.parametrize("status", [404, 408, 429, 503])
+async def test_listener_recovers_after_transient_handshake_and_network_errors(
+    transport, status
+):
+    """A single listener retries a prolonged outage and receives data afterward."""
+    unavailable = aiohttp.WSServerHandshakeError(
+        Mock(real_url="wss://example.test"), (), status=status
+    )
+    offline = aiohttp.ClientConnectionError("DNS unavailable")
+    socket = Mock(closed=False, send_str=AsyncMock(), close=AsyncMock())
+    socket.__aiter__ = Mock(return_value=_frames())
+    context = AsyncMock()
+    context.__aenter__.return_value = socket
+    failures = [unavailable, offline] * 5
+    transport.session.ws_connect.side_effect = [*failures, context]
+
+    async def sleep_until_recovered(_delay):
+        if (
+            transport.session.ws_connect.call_count > len(failures)
+            and transport.state == STATE_DISCONNECTED
+        ):
+            await transport.close()
+
+    with (
+        patch(
+            "custom_components.ryobi_gdo.websocket.asyncio.sleep",
+            side_effect=sleep_until_recovered,
+        ) as sleep,
+        patch(
+            "custom_components.ryobi_gdo.websocket.monotonic", side_effect=[100, 160]
+        ),
+    ):
+        async with asyncio.timeout(1):
+            await transport.listen()
+
+    assert [call.args[0] for call in sleep.await_args_list] == [
+        5,
+        10,
+        20,
+        40,
+        80,
+        120,
+        120,
+        120,
+        120,
+        120,
+        0.5,
+        5,
+    ]
+    assert transport.session.ws_connect.call_count == len(failures) + 1
+    transport.callback.assert_any_await(SIGNAL_CONNECTION_STATE, STATE_CONNECTED, None)
+    transport.callback.assert_any_await("data", {"method": "telemetry"})
+    methods = [
+        json.loads(call.args[0])["method"] for call in socket.send_str.await_args_list
+    ]
+    assert methods == ["srvWebSocketAuth", "wskSubscribe"]
 
 
-@pytest.mark.parametrize("attempts", [0, MAX_FAILED_ATTEMPTS])
+async def test_short_lived_connections_back_off_after_normal_close(transport):
+    """A successful upgrade followed by a quick close still increases backoff."""
+    socket = MagicMock(closed=False, send_str=AsyncMock())
+    socket.__aiter__.return_value = []
+    context = AsyncMock()
+    context.__aenter__.return_value = socket
+    transport.session.ws_connect.return_value = context
+
+    with (
+        patch("custom_components.ryobi_gdo.websocket.asyncio.sleep") as sleep,
+        patch("custom_components.ryobi_gdo.websocket.monotonic", return_value=100),
+    ):
+        for _ in range(3):
+            await transport.running()
+
+    assert [call.args[0] for call in sleep.await_args_list] == [
+        0.5,
+        5,
+        0.5,
+        10,
+        0.5,
+        20,
+    ]
+    assert transport.state == STATE_DISCONNECTED
+
+
 @pytest.mark.parametrize("failed_method", ["srvWebSocketAuth", "wskSubscribe"])
 async def test_auth_or_subscription_send_failure_never_connects(
-    transport, failed_method, attempts
+    transport, failed_method
 ):
     """A failed setup write must not publish a connected state."""
-    socket = Mock(closed=False, send_str=AsyncMock())
+    socket = Mock(closed=False, send_str=AsyncMock(), close=AsyncMock())
     socket.send_str.side_effect = [
         ConnectionError("offline") if failed_method == "srvWebSocketAuth" else None,
         ConnectionError("offline") if failed_method == "wskSubscribe" else None,
@@ -169,19 +233,14 @@ async def test_auth_or_subscription_send_failure_never_connects(
     context = AsyncMock()
     context.__aenter__.return_value = socket
     transport.session.ws_connect.return_value = context
-    transport.failed_attempts = attempts
 
     with patch(
         "custom_components.ryobi_gdo.websocket.asyncio.sleep", new_callable=AsyncMock
     ) as sleep:
         await transport.running()
 
-    if attempts == MAX_FAILED_ATTEMPTS:
-        assert transport.state == STATE_STOPPED
-    else:
-        assert transport.failed_attempts == attempts + 1
-        sleep.assert_any_await(5)
-    assert transport.state != STATE_CONNECTED
+    sleep.assert_any_await(5)
+    assert transport.state == STATE_DISCONNECTED
     assert not any(
         call.args[1] == STATE_CONNECTED
         for call in transport.callback.await_args_list
