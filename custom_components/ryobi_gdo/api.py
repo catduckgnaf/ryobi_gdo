@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 from collections import abc
+from contextlib import suppress
 from typing import Any
 
 import aiohttp
@@ -22,7 +23,6 @@ from .const import (
 from .websocket import (
     SIGNAL_CONNECTION_STATE,
     STATE_CONNECTED,
-    STATE_STARTING,
     STATE_STOPPED,
     RyobiWebSocket,
 )
@@ -565,30 +565,17 @@ class RyobiApiClient:
                 host=self.host,
             )
 
-        if self.ws_listening:
-            LOGGER.debug("Websocket already listening")
-            return
-
-        LOGGER.debug("Websocket not connected, initiating connection")
-        await self.open_websocket()
+        if self.ws and (self._ws_listen_task is None or self._ws_listen_task.done()):
+            self._ws_listen_task = asyncio.create_task(self.ws.listen())
 
     async def ws_disconnect(self) -> None:
-        """Disconnect from websocket."""
-        if self.ws:
-            await self.ws.close()
+        """Stop the WebSocket listener and wait for it to exit."""
         if self._ws_listen_task and not self._ws_listen_task.done():
             self._ws_listen_task.cancel()
-        self.ws_listening = False
-
-    async def open_websocket(self) -> None:
-        """Connect WebSocket to Ryobi Server."""
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            loop = asyncio.get_event_loop()
-
-        if not self.ws_listening and self.ws:
-            self._ws_listen_task = loop.create_task(self.ws.listen())
+            with suppress(asyncio.CancelledError):
+                await self._ws_listen_task
+        if self.ws:
+            await self.ws.close()
 
     async def _process_message(
         self, msg_type: str, msg: Any, error: str | None = None
@@ -599,10 +586,8 @@ class RyobiApiClient:
         )
 
         if msg_type == SIGNAL_CONNECTION_STATE:
-            self.ws_listening = False
-            if msg in (STATE_CONNECTED, STATE_STARTING):
-                self.ws_listening = True
-            elif msg == STATE_STOPPED and error:
+            self.ws_listening = msg == STATE_CONNECTED
+            if msg == STATE_STOPPED and error:
                 LOGGER.error("Websocket stopped with error: %s", error)
 
             if self.callback is not None:

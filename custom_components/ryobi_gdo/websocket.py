@@ -14,11 +14,11 @@ from .const import DEVICE_SET_ENDPOINT, HOST_URI
 
 LOGGER = logging.getLogger(__name__)
 
-MAX_FAILED_ATTEMPTS = 5
+INITIAL_RETRY_DELAY = 5
+MAX_RETRY_DELAY = 600
 
 # Websocket errors
 ERROR_AUTH_FAILURE = "Authorization failure"
-ERROR_TOO_MANY_RETRIES = "Too many retries"
 ERROR_UNKNOWN = "Unknown"
 
 # Websocket Signals
@@ -53,7 +53,7 @@ class RyobiWebSocket:
         self._state: str | None = None
         self._error_reason: str | None = None
         self._ws_client: aiohttp.ClientWebSocketResponse | None = None
-        self.failed_attempts = 0
+        self._retry_delay = INITIAL_RETRY_DELAY
 
     def _get_ws_url(self) -> str:
         """Construct WebSocket URL."""
@@ -121,7 +121,7 @@ class RyobiWebSocket:
                         raise aiohttp.ClientConnectionError("Subscription write failed")
 
                 await self._set_state(STATE_CONNECTED)
-                self.failed_attempts = 0
+                self._retry_delay = INITIAL_RETRY_DELAY
 
                 async for message in ws_client:
                     if self._state == STATE_STOPPED:
@@ -147,31 +147,31 @@ class RyobiWebSocket:
                         )
                         break
 
-        except aiohttp.ClientResponseError as error:
-            if error.status == 401:
-                LOGGER.error("Credentials rejected: %s", error)
-                self._error_reason = ERROR_AUTH_FAILURE
-            else:
-                LOGGER.error("Unexpected response received from server: %s", error)
-                self._error_reason = ERROR_UNKNOWN
-            await self._set_state(STATE_STOPPED)
-
-        except (aiohttp.ClientConnectionError, asyncio.TimeoutError) as error:
-            if self.failed_attempts >= MAX_FAILED_ATTEMPTS:
-                self._error_reason = ERROR_TOO_MANY_RETRIES
-                await self._set_state(STATE_STOPPED)
-            elif self._state != STATE_STOPPED:
-                self.failed_attempts += 1
-                retry_delay = min(2 ** (self.failed_attempts - 1) * 5, 120)
-                LOGGER.warning(
-                    "Websocket connection failed (attempt %d/%d), retrying in %ds: %s",
-                    self.failed_attempts,
-                    MAX_FAILED_ATTEMPTS,
-                    retry_delay,
-                    error,
+        except (
+            aiohttp.ClientConnectionError,
+            aiohttp.ClientResponseError,
+            asyncio.TimeoutError,
+        ) as error:
+            if self._state == STATE_STOPPED:
+                return
+            if (
+                isinstance(error, aiohttp.ClientResponseError)
+                and not 500 <= error.status < 600
+            ):
+                LOGGER.error("Websocket handshake rejected: %s", error)
+                self._error_reason = (
+                    ERROR_AUTH_FAILURE if error.status == 401 else ERROR_UNKNOWN
                 )
-                await self._set_state(STATE_DISCONNECTED)
-                await asyncio.sleep(retry_delay)
+                await self._set_state(STATE_STOPPED)
+                return
+
+            retry_delay = self._retry_delay
+            self._retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY)
+            LOGGER.warning(
+                "Websocket connection failed, retrying in %ds: %s", retry_delay, error
+            )
+            await self._set_state(STATE_DISCONNECTED)
+            await asyncio.sleep(retry_delay)
 
         except Exception as error:  # pylint: disable=broad-except
             if self._state != STATE_STOPPED:
@@ -183,11 +183,10 @@ class RyobiWebSocket:
             if self._state != STATE_STOPPED:
                 LOGGER.debug("Websocket loop exited normally, disconnecting")
                 await self._set_state(STATE_DISCONNECTED)
-                await asyncio.sleep(5)
+                await asyncio.sleep(INITIAL_RETRY_DELAY)
 
     async def listen(self) -> None:
         """Start the listening websocket loop."""
-        self.failed_attempts = 0
         while self._state != STATE_STOPPED:
             await self.running()
 
@@ -224,18 +223,21 @@ class RyobiWebSocket:
         json_message = json.dumps(message)
         LOGGER.debug("Websocket sending data: %s", self.redact_api_key(message))
 
-        if not self._ws_client or self._ws_client.closed:
+        ws_client = self._ws_client
+        if not ws_client or ws_client.closed:
             LOGGER.error("Websocket client is not connected, cannot send message")
             return False
 
         try:
-            await self._ws_client.send_str(json_message)
+            await ws_client.send_str(json_message)
             LOGGER.debug("Websocket message sent successfully")
             return True
         except Exception as err:  # pylint: disable=broad-except
             LOGGER.error("Websocket error sending message: %s", err)
-            self._error_reason = str(err)
-            await self._set_state(STATE_DISCONNECTED)
+            if self._ws_client is ws_client and self._state != STATE_STOPPED:
+                self._error_reason = str(err)
+                await self._set_state(STATE_DISCONNECTED)
+            await ws_client.close()
             return False
 
     def redact_api_key(self, message: dict) -> str:
