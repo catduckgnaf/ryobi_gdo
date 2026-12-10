@@ -115,7 +115,7 @@ class RyobiApiClient:
         self.ws: RyobiWebSocket | None = None
         self.callback: abc.Callable | None = None
         self.socket_state: str | None = None
-        self.ws_listening = False
+        self.ws_connected = False
         self._ws_listen_task: asyncio.Task | None = None
         self._modules: dict[str, str] = {}
         self._module_instances: dict[str, list[str]] = {}
@@ -586,7 +586,7 @@ class RyobiApiClient:
         )
 
         if msg_type == SIGNAL_CONNECTION_STATE:
-            self.ws_listening = msg == STATE_CONNECTED
+            self.ws_connected = msg == STATE_CONNECTED
             if msg == STATE_STOPPED and error:
                 LOGGER.error("Websocket stopped with error: %s", error)
 

@@ -16,7 +16,7 @@ from .const import DEVICE_SET_ENDPOINT, HOST_URI
 LOGGER = logging.getLogger(__name__)
 
 INITIAL_RETRY_DELAY = 5
-MAX_RETRY_DELAY = 600
+MAX_RETRY_DELAY = 120
 RETRY_RESET_AFTER = 60
 
 # Websocket errors
@@ -159,6 +159,7 @@ class RyobiWebSocket:
                 return
             if (
                 isinstance(error, aiohttp.ClientResponseError)
+                and error.status not in (404, 408, 429)
                 and not 500 <= error.status < 600
             ):
                 LOGGER.error("Websocket handshake rejected: %s", error)

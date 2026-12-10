@@ -208,7 +208,7 @@ async def test_websocket_unload_cancels_the_single_retrying_listener(client):
     try:
         async with asyncio.timeout(1):
             await disconnected.wait()
-        assert not client.ws_listening
+        assert not client.ws_connected
         await client.ws_connect()
     finally:
         await client.ws_disconnect()

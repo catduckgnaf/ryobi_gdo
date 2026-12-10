@@ -135,12 +135,13 @@ async def test_handshake_http_error_stops(transport, status, reason):
     transport.callback.assert_any_await(SIGNAL_CONNECTION_STATE, STATE_STOPPED, reason)
 
 
-async def test_listener_recovers_after_unavailable_handshake_and_network_errors(
-    transport,
+@pytest.mark.parametrize("status", [404, 408, 429, 503])
+async def test_listener_recovers_after_transient_handshake_and_network_errors(
+    transport, status
 ):
     """A single listener retries a prolonged outage and receives data afterward."""
     unavailable = aiohttp.WSServerHandshakeError(
-        Mock(real_url="wss://example.test"), (), status=503
+        Mock(real_url="wss://example.test"), (), status=status
     )
     offline = aiohttp.ClientConnectionError("DNS unavailable")
     socket = Mock(closed=False, send_str=AsyncMock(), close=AsyncMock())
@@ -175,11 +176,11 @@ async def test_listener_recovers_after_unavailable_handshake_and_network_errors(
         20,
         40,
         80,
-        160,
-        320,
-        600,
-        600,
-        600,
+        120,
+        120,
+        120,
+        120,
+        120,
         0.5,
         5,
     ]
