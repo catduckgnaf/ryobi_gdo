@@ -34,7 +34,9 @@ def device_body(mirror=None):
 
 async def setup(hass, mock_aioclient, body):
     """Set up the integration against a mocked device response."""
-    mock_aioclient.post(TEST_URL_API, status=200, body=load_fixture("api.json"), repeat=True)
+    mock_aioclient.post(
+        TEST_URL_API, status=200, body=load_fixture("api.json"), repeat=True
+    )
     mock_aioclient.get(TEST_URL_DEVICE, status=200, body=body, repeat=True)
     entry = MockConfigEntry(domain=DOMAIN, title=CONFIG_DATA["name"], data=CONFIG_DATA)
     entry.add_to_hass(hass)
@@ -54,10 +56,19 @@ async def test_no_mirror_entity_without_server_block(hass, mock_aioclient, mock_
 
 async def test_mirror_entity_reports_connection(hass, mock_aioclient, mock_ws):
     """Connected mirror shows on with its attributes."""
-    await setup(hass, mock_aioclient, device_body({
-        "enabled": True, "status_only": True, "connected": True,
-        "last_error": None, "since": "2026-12-05T03:00:00+00:00",
-    }))
+    await setup(
+        hass,
+        mock_aioclient,
+        device_body(
+            {
+                "enabled": True,
+                "status_only": True,
+                "connected": True,
+                "last_error": None,
+                "since": "2026-12-05T03:00:00+00:00",
+            }
+        ),
+    )
     state = hass.states.get(MIRROR_ENTITY)
     assert state is not None
     assert state.state == "on"
@@ -70,10 +81,19 @@ async def test_mirror_entity_reports_connection(hass, mock_aioclient, mock_ws):
 
 async def test_mirror_entity_reports_cloud_down(hass, mock_aioclient, mock_ws):
     """A down mirror shows off with the last error."""
-    await setup(hass, mock_aioclient, device_body({
-        "enabled": True, "status_only": False, "connected": False,
-        "last_error": "cloud authorization rejected", "since": None,
-    }))
+    await setup(
+        hass,
+        mock_aioclient,
+        device_body(
+            {
+                "enabled": True,
+                "status_only": False,
+                "connected": False,
+                "last_error": "cloud authorization rejected",
+                "since": None,
+            }
+        ),
+    )
     state = hass.states.get(MIRROR_ENTITY)
     assert state.state == "off"
     assert state.attributes["last_error"] == "cloud authorization rejected"
@@ -82,7 +102,13 @@ async def test_mirror_entity_reports_cloud_down(hass, mock_aioclient, mock_ws):
 def test_parse_ignores_malformed_blocks():
     """Only a well-formed enabled block creates data."""
     client = RyobiApiClient(username="u", password="p", device_id="d")
-    for block in (None, "yes", [], {"enabled": False, "connected": True}, {"connected": True}):
+    for block in (
+        None,
+        "yes",
+        [],
+        {"enabled": False, "connected": True},
+        {"connected": True},
+    ):
         client._parse_cloud_mirror(block)
         assert "cloud_mirror" not in client.data
     client._parse_cloud_mirror({"enabled": True, "connected": "true"})

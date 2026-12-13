@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.4
+
+### Fixes
+
+- **Battery Level** no longer shows 0 % or a made-up 100 % when no battery is fitted. Ryobi reports `-1` for "no battery"; the sensor is now unknown in that case and has a `battery_present: false` attribute (`true` with a battery). Charge is reported in 25 % steps. Closes the long-standing 0 % report (#92). Confirmed on a GD200 with `ryobi-local-server`: -1 with the slot empty, 100 the moment a charged battery went in.
+- With the local server, Battery Level and WiFi Signal are no longer filled in with 100 % and -55 dBm before the opener reports. They stay unknown until a real reading arrives.
+
+### New
+
+- **WiFi Signal** has `ssid` and `ip_address` attributes when the server provides them (`ryobi-local-server` 1.3.3). The GD200 sends its signal only when it connects to the server, so the value is the signal at the last connect.
+
+### Testing
+
+- Coverage for no battery, valid and invalid charge levels, pushed and polled updates, and Wi-Fi details including the cloud template's placeholder values.
+
 ## 1.0.3
 
 ### Fixes

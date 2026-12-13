@@ -63,15 +63,11 @@ async def test_fan_speed_and_toggle_commands_use_entity_index(coordinator):
     assert fan.percentage == 100
 
     await fan.async_set_percentage(50)
-    coordinator.send_command.assert_awaited_once_with(
-        "fan", "speed", 2, index=1
-    )
+    coordinator.send_command.assert_awaited_once_with("fan", "speed", 2, index=1)
 
     coordinator.send_command.reset_mock()
     await fan.async_turn_on()
-    coordinator.send_command.assert_awaited_once_with(
-        "fan", "moduleState", 1, index=1
-    )
+    coordinator.send_command.assert_awaited_once_with("fan", "moduleState", 1, index=1)
 
     coordinator.send_command.reset_mock()
     await fan.async_turn_off()

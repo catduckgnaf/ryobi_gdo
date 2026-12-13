@@ -37,6 +37,12 @@ POSITION_FIELDS = {
     "maxDoorPosition": ("max_door_position", 1),
 }
 
+
+# Ryobi's backupCharger chargeLevel value for "no battery" (enum minimum -1).
+NO_BATTERY = -1
+# wifiModule text attributes and the data keys they are stored under.
+WIFI_TEXT_FIELDS = {"ssid": "wifi_ssid", "ipAddr": "wifi_ip"}
+
 LOGGER = logging.getLogger(__name__)
 
 
@@ -306,6 +312,38 @@ class RyobiApiClient:
             position if position is not None and minimum <= position < 0xFE else None
         )
 
+    def _update_battery(self, value: Any) -> None:
+        """Store the backup battery charge.
+
+        Ryobi's chargeLevel runs from -1 to 100: -1 means no battery is
+        fitted, otherwise the charge in percent (0, 25, 50, 75 or 100).
+        """
+        try:
+            level = int(value)
+        except (ValueError, TypeError):
+            level = None
+        if level is not None and 0 <= level <= 100:
+            self._data["battery_level"] = level
+            self._data["battery_present"] = True
+        else:
+            self._data["battery_level"] = None
+            self._data["battery_present"] = False if level == NO_BATTERY else None
+
+    def _parse_wifi_update(self, module_name: str, value_dict: dict) -> None:
+        """Apply one pushed wifiModule attribute."""
+        if "value" not in value_dict:
+            return
+        if module_name == "rssi":
+            self._data["wifi_rssi"] = value_dict["value"]
+        elif module_name in WIFI_TEXT_FIELDS:
+            self._update_wifi_text(WIFI_TEXT_FIELDS[module_name], value_dict["value"])
+
+    def _update_wifi_text(self, key: str, value: Any) -> None:
+        """Store a Wi-Fi text attribute (SSID, IP address) if it is real."""
+        # The cloud template defaults are "?" and "0.0.0.0", not real values.
+        real = isinstance(value, str) and value not in ("", "?", "0.0.0.0")
+        self._data[key] = value if real else None
+
     def _parse_garage_door(self, dtm: dict[str, Any]) -> None:
         """Parse core garage door state values."""
         if "garageDoor" not in self._modules:
@@ -334,12 +372,7 @@ class RyobiApiClient:
         if "backupCharger" in self._modules:
             charger_at = dtm.get(self._modules["backupCharger"], {}).get("at", {})
             if "chargeLevel" in charger_at:
-                raw_level = charger_at["chargeLevel"].get("value")
-                try:
-                    lvl = int(raw_level)
-                    self._data["battery_level"] = max(0, lvl) if lvl >= 0 else None
-                except (ValueError, TypeError):
-                    self._data["battery_level"] = None
+                self._update_battery(charger_at["chargeLevel"].get("value"))
 
         if "wifiModule" in self._modules:
             wifi_at = dtm.get(self._modules["wifiModule"], {}).get("at", {})
@@ -349,6 +382,9 @@ class RyobiApiClient:
                     self._data["wifi_rssi"] = int(raw_rssi)
                 except (ValueError, TypeError):
                     self._data["wifi_rssi"] = None
+            for attribute, data_key in WIFI_TEXT_FIELDS.items():
+                if attribute in wifi_at:
+                    self._update_wifi_text(data_key, wifi_at[attribute].get("value"))
 
         if "parkAssistLaser" in self._modules:
             laser_at = dtm.get(self._modules["parkAssistLaser"], {}).get("at", {})
@@ -492,11 +528,7 @@ class RyobiApiClient:
                     meta = val.get("metaData", {})
                     module_id = meta.get("moduleId") if isinstance(meta, dict) else None
                     if module_id is None:
-                        module_id = (
-                            val.get("at", {})
-                            .get("moduleId", {})
-                            .get("value")
-                        )
+                        module_id = val.get("at", {}).get("moduleId", {}).get("value")
                     if module_id == 255 or str(module_id) == "255":
                         continue
                 for module in module_list:
@@ -651,10 +683,9 @@ class RyobiApiClient:
                 self._data["inflator"] = value_dict["value"]
         elif "backupCharger" in key:
             if module_name in ("chargeLevel", "batteryLevel") and "value" in value_dict:
-                self._data["battery_level"] = value_dict["value"]
+                self._update_battery(value_dict["value"])
         elif "wifiModule" in key:
-            if module_name == "rssi" and "value" in value_dict:
-                self._data["wifi_rssi"] = value_dict["value"]
+            self._parse_wifi_update(module_name, value_dict)
         elif "fan" in key:
             fan_keys = self.module_instances("fan")
             idx = fan_keys.index(parts[0]) if parts[0] in fan_keys else 0
