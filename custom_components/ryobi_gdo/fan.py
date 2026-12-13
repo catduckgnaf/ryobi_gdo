@@ -161,7 +161,9 @@ class RyobiFan(CoordinatorEntity[RyobiDataUpdateCoordinator], FanEntity):
         if percentage:
             await self.async_set_percentage(percentage)
             return
-        await self.coordinator.send_command("fan", "moduleState", 1, index=self._index)
+        await self.coordinator.send_command(
+            "fan", "moduleState", 1, index=self._index
+        )
         await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
@@ -171,5 +173,7 @@ class RyobiFan(CoordinatorEntity[RyobiDataUpdateCoordinator], FanEntity):
         # moduleState write is a belt-and-braces follow-up for firmware that
         # tracks the two separately.
         await self.coordinator.send_command("fan", "speed", 0, index=self._index)
-        await self.coordinator.send_command("fan", "moduleState", 0, index=self._index)
+        await self.coordinator.send_command(
+            "fan", "moduleState", 0, index=self._index
+        )
         await self.coordinator.async_request_refresh()

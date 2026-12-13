@@ -528,7 +528,11 @@ class RyobiApiClient:
                     meta = val.get("metaData", {})
                     module_id = meta.get("moduleId") if isinstance(meta, dict) else None
                     if module_id is None:
-                        module_id = val.get("at", {}).get("moduleId", {}).get("value")
+                        module_id = (
+                            val.get("at", {})
+                            .get("moduleId", {})
+                            .get("value")
+                        )
                     if module_id == 255 or str(module_id) == "255":
                         continue
                 for module in module_list:
