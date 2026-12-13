@@ -215,3 +215,65 @@ async def test_websocket_unload_cancels_the_single_retrying_listener(client):
 
     client.session.ws_connect.assert_called_once()
     assert client.ws.state == STATE_STOPPED
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("raw", "level", "present"),
+    [
+        (100, 100, True),
+        (50, 50, True),
+        (0, 0, True),
+        (-1, None, False),
+        ("75", 75, True),
+        (101, None, None),
+        ("bad", None, None),
+    ],
+)
+async def test_polled_battery_reads_no_battery(client, raw, level, present):
+    """A chargeLevel of -1 means no battery; it is unknown, not 0 %."""
+    await client._index_modules({"backupCharger_8": {}})
+    client._parse_accessories(
+        {"backupCharger_8": {"at": {"chargeLevel": {"value": raw}}}}
+    )
+    assert client.data["battery_level"] == level
+    assert client.data["battery_present"] is present
+
+
+@pytest.mark.asyncio
+async def test_pushed_battery_and_wifi_details(client):
+    """WebSocket updates carry no-battery and the opener's Wi-Fi details."""
+    await client._index_modules({"backupCharger_8": {}, "wifiModule_9": {}})
+    await client.parse_message(
+        {
+            "varName": "fakedeviceID02",
+            "backupCharger_8.chargeLevel": {"value": -1},
+            "wifiModule_9.rssi": {"value": -61},
+            "wifiModule_9.ssid": {"value": "fixture-network"},
+            "wifiModule_9.ipAddr": {"value": "192.0.2.10"},
+        }
+    )
+    assert client.data["battery_level"] is None
+    assert client.data["battery_present"] is False
+    assert client.data["wifi_rssi"] == -61
+    assert client.data["wifi_ssid"] == "fixture-network"
+    assert client.data["wifi_ip"] == "192.0.2.10"
+
+
+@pytest.mark.asyncio
+async def test_polled_wifi_template_defaults_are_ignored(client):
+    """The cloud template's "?" SSID and 0.0.0.0 address are not real."""
+    await client._index_modules({"wifiModule_9": {}})
+    client._parse_accessories(
+        {
+            "wifiModule_9": {
+                "at": {
+                    "rssi": {"value": -50},
+                    "ssid": {"value": "?"},
+                    "ipAddr": {"value": "0.0.0.0"},
+                }
+            }
+        }
+    )
+    assert client.data["wifi_ssid"] is None
+    assert client.data["wifi_ip"] is None

@@ -172,11 +172,35 @@ class RyobiSensor(CoordinatorEntity[RyobiDataUpdateCoordinator], SensorEntity):
         val = self.coordinator.data.get(self.entity_description.key)
         if val is None and self.coordinator.client and self.coordinator.client.data:
             val = self.coordinator.client.data.get(self.entity_description.key)
-        if val is None and self.coordinator.data.get("is_local"):
-            if self.entity_description.key == "battery_level":
-                val = 100
-            elif self.entity_description.key == "wifi_rssi":
-                val = -55
-            elif self.entity_description.key == "fan_speed":
-                val = 0
+        # Battery and Wi-Fi signal are never invented: with no reading the
+        # sensor is unknown, not a made-up 100 % or -55 dBm.
+        if (
+            val is None
+            and self.coordinator.data.get("is_local")
+            and self.entity_description.key == "fan_speed"
+        ):
+            val = 0
+        return val
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return battery presence and the opener's Wi-Fi network details."""
+        key = self.entity_description.key
+        if key == "battery_level":
+            present = self._data_value("battery_present")
+            return None if present is None else {"battery_present": present}
+        if key == "wifi_rssi":
+            attrs = {
+                "ssid": self._data_value("wifi_ssid"),
+                "ip_address": self._data_value("wifi_ip"),
+            }
+            attrs = {name: value for name, value in attrs.items() if value is not None}
+            return attrs or None
+        return None
+
+    def _data_value(self, key: str) -> Any:
+        """Read a value from the coordinator, falling back to the client."""
+        val = self.coordinator.data.get(key)
+        if val is None and self.coordinator.client and self.coordinator.client.data:
+            val = self.coordinator.client.data.get(key)
         return val
