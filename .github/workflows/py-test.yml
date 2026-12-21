@@ -54,6 +54,13 @@ jobs:
             echo '"""Stub."""' >custom_components/__init__.py
           fi
 
+      - name: "Check release tooling in isolation"
+        run: |
+          python -m venv "$RUNNER_TEMP/release-venv"
+          release_python="$RUNNER_TEMP/release-venv/bin/python"
+          "$release_python" -m pip install -r requirements-release.txt
+          "$release_python" scripts/gen_releasenotes --help
+
       - name: "Lint with flake8 & pylint"
         run: |
           flake8 ${{ env.package }} tests

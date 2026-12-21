@@ -1,0 +1,3 @@
+# Keep release tooling separate: Home Assistant's test plugin pins PyGithub 2.10.0.
+packaging==26.4
+PyGithub~=2.11

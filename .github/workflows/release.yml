@@ -78,7 +78,7 @@ jobs:
         if: env.release_version != '' && success()
         run: |
           python3 -m pip install setuptools wheel
-          python3 -m pip install -r ./requirements-dev.txt
+          python3 -m pip install -r ./requirements-release.txt
 
       - name: "Update release notes"
         if: env.release_version != '' && success()
