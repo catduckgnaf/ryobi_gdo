@@ -39,6 +39,11 @@ def auto_enable_custom_integrations(enable_custom_integrations):
     yield
 
 
+@pytest.fixture(scope="session", autouse=True)
+def mock_bluetooth_adapters():
+    """Skip Bluetooth adapter setup for the Ryobi network tests."""
+
+
 # This fixture is used to prevent HomeAssistant from attempting to create and dismiss persistent
 # notifications. These calls would fail without this fixture since the persistent_notification
 # integration is never loaded during a test.
